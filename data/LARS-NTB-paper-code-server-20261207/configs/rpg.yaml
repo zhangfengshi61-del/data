@@ -12,6 +12,7 @@ rpg_layers: 2
 rpg_heads: 4
 rpg_graph_k: 50
 rpg_graph_steps: 5
+rpg_graph_overlap_weight: 0.5
 valid_variant: enum
 monitors: [LOSS, HitRate@1, HitRate@5, HitRate@10, HitRate@20, NDCG@5, NDCG@10, NDCG@20]
 which4best: NDCG@10

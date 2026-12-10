@@ -1,5 +1,7 @@
 """Strictly fair 3-position RPG parallel-decoding trainer on the TIGER/Beauty/Toys/ML50K protocol."""
 import csv
+import hashlib
+import math
 import json
 import os
 import time
@@ -26,6 +28,8 @@ cfg.add_argument("--rpg-layers", type=int, default=2)
 cfg.add_argument("--rpg-heads", type=int, default=4)
 cfg.add_argument("--rpg-graph-k", type=int, default=50)
 cfg.add_argument("--rpg-graph-steps", type=int, default=5)
+cfg.add_argument("--rpg-graph-overlap-weight", type=float, default=0.5,
+                 help="Extra shared-identity set overlap; zero uses position-only graph")
 cfg.add_argument("--valid-variant", type=str, default="enum")
 cfg.add_argument("--result-file", type=str, default="")
 cfg.set_defaults(
@@ -41,6 +45,9 @@ cfg.set_defaults(
     eval_freq=5,
 )
 cfg.compile()
+if (not math.isfinite(cfg.rpg_graph_overlap_weight) or cfg.rpg_graph_overlap_weight < 0
+        or cfg.rpg_graph_k < 1 or cfg.rpg_graph_steps < 1):
+    raise ValueError('Invalid graph overlap weight or budget')
 
 MAX_LEAF_ITEMS = 512
 
@@ -197,7 +204,7 @@ class RPG3(freerec.models.SeqRecArch):
         for s in range(0, N, 2048):
             sim = pos_oh[s : s + 2048] @ pos_oh.t()
             if self.shared:
-                sim = sim + 0.5 * (set_mh[s : s + 2048] @ set_mh.t())
+                sim = sim + cfg.rpg_graph_overlap_weight * (set_mh[s : s + 2048] @ set_mh.t())
             sim[torch.arange(sim.size(0), device=dev), torch.arange(s, s + sim.size(0), device=dev)] = -1.0
             nbr.append(sim.topk(k, dim=1).indices)
         self.nbr = torch.cat(nbr, dim=0)
@@ -402,10 +409,17 @@ def posthoc(model, pipe, remove_seen, device):
                 res[v][f"HR@{k}"] += float((hit[:, :k].sum(1) > 0).float().sum())
                 idcg = torch.stack([disc[: int(min(k, t))].sum() for t in ntar.tolist()])
                 res[v][f"NDCG@{k}"] += float(((hit[:, :k] * disc[:k]).sum(1) / idcg).sum())
+    if n == 0:
+        raise ValueError("No evaluation users")
     for v in res:
+        raw = dict(res[v])
         for key in res[v]:
             res[v][key] /= n
         res[v]["ms_per_user"] = 1000.0 * secs[v] / n
+        res[v]["n_eval_users"] = n
+        for k in ks:
+            res[v][f"hits@{k}"] = int(raw[f"HR@{k}"])
+            res[v][f"ndcg_sum@{k}"] = raw[f"NDCG@{k}"]
     return res
 
 
@@ -449,7 +463,10 @@ def main():
     coach.fit()
 
     device = next(model.parameters()).device
-    state = torch.load(os.path.join(cfg.LOG_PATH, cfg.BEST_FILENAME), map_location=device)
+    checkpoint = Path(cfg.LOG_PATH) / cfg.BEST_FILENAME
+    with checkpoint.open("rb") as stream:
+        checkpoint_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+    state = torch.load(checkpoint, map_location=device)
     model.load_state_dict(state, strict=False)
     model.build_graph()
     model.build_trie()
@@ -457,6 +474,7 @@ def main():
         "meta": meta,
         "cfg": {k: str(v) for k, v in vars(cfg).items() if not k.isupper()},
         "best_epoch": coach._best_epoch,
+        "checkpoint_sha256": checkpoint_sha256,
         "remove_seen": bool(coach.remove_seen),
         "valid": posthoc(
             model,

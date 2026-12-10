@@ -8,6 +8,7 @@ import unittest
 import numpy as np
 import torch
 
+from lars_ntb.artifacts import profiles
 from lars_ntb.joint import coefficients_to_sid
 from lars_ntb.ordering import reorder, target_counts
 from lars_ntb.solver import lasso_code
@@ -45,6 +46,29 @@ class EncoderTests(unittest.TestCase):
         self.assertEqual(audit["eligible_items"], 1)
         self.assertEqual(audit["reordered_items"], 1)
         self.assertEqual((audit["c2_before"], audit["c2_after"]), (36, 26))
+
+    def test_manuscript_and_archive_profiles_are_distinct(self):
+        paper, archive = profiles("v41"), profiles("archive")
+        self.assertEqual(set(paper), set(archive))
+        self.assertTrue(all(p["dictionary_size"] == 768 and p["epsilon"] == 1e-8 for p in paper.values()))
+        self.assertEqual(paper["microlens-tiger"]["beam"], 30)
+        self.assertEqual(archive["microlens-tiger"]["beam"], 20)
+        self.assertEqual(archive["beauty-tiger"]["epsilon"], .03)
+        for name in ("toys-rpg", "microlens-rpg"):
+            self.assertEqual(paper[name]["lars_lr"], paper[name]["ntb_lr"])
+            self.assertNotEqual(archive[name]["lars_lr"], archive[name]["ntb_lr"])
+
+    def test_pad_bucket_is_fixed_and_accounted_for(self):
+        coefficients = np.array([[1., .9, .8], [1., .9, .2], [1., .9, 0.], [1., 0., 0.]])
+        base = coefficients_to_sid(torch.from_numpy(coefficients), 3).numpy()
+        counts = np.array([0, 1, 2, 4])
+        excluded, e = reorder(base, coefficients, counts)
+        included, i = reorder(base, coefficients, counts, include_pad=True)
+        np.testing.assert_array_equal(excluded, included)
+        self.assertEqual(e["excluded_pad_weight"], 5)
+        self.assertEqual(i["excluded_pad_weight"], 0)
+        self.assertEqual(i["c2_before"] - e["c2_before"], 25)
+        self.assertEqual(i["c2_after"] - e["c2_after"], 25)
 
     def test_cli_writes_matching_tiger_and_rpg_exports(self):
         with tempfile.TemporaryDirectory() as temp:

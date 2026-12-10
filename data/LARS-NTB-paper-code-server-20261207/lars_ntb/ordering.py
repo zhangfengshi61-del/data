@@ -32,15 +32,15 @@ def target_counts(train_path: Path, item_count: int) -> np.ndarray:
     return counts
 
 
-def _branch_loads(ids, weights, pad):
+def _branch_loads(ids, weights, pad, include_pad=False):
     loads = Counter()
     for (root, second, _), weight in zip(ids.tolist(), weights.tolist()):
-        if second != pad:
+        if include_pad or second != pad:
             loads[root, second] += weight
     return loads
 
 
-def reorder(base, coefficients, counts, rho=0.8):
+def reorder(base, coefficients, counts, rho=0.8, *, max_sweeps=MAX_SWEEPS, include_pad=False):
     """Balance second-level loads while preserving the root, support and PAD mask."""
     base = np.asarray(base)
     coefficients = np.asarray(coefficients)
@@ -56,6 +56,8 @@ def reorder(base, coefficients, counts, rho=0.8):
         raise ValueError("Expected one nonnegative integer training-target count per item")
     if not 0 < rho <= 1:
         raise ValueError("rho must be in (0, 1]")
+    if not isinstance(max_sweeps, int) or max_sweeps < 1:
+        raise ValueError("max_sweeps must be a positive integer")
 
     active = base != pad
     strengths = np.abs(np.take_along_axis(coefficients, np.minimum(base, pad - 1), axis=1))
@@ -63,11 +65,12 @@ def reorder(base, coefficients, counts, rho=0.8):
     eligible = active.all(axis=1) & (np.minimum(a, b) >= rho * np.maximum(a, b))
     candidates = np.flatnonzero(eligible).tolist()
     weights = counts + 1
-    mass = _branch_loads(base, weights, pad)
+    pad_weight = int(weights[base[:, 1] == pad].sum())
+    mass = _branch_loads(base, weights, pad, include_pad=include_pad)
     c2_before = sum(value ** 2 for value in mass.values())
     output = base.copy()
     moves = 0
-    for sweep in range(1, MAX_SWEEPS + 1):
+    for sweep in range(1, max_sweeps + 1):
         changed = 0
         for item in candidates:
             root, current, destination = map(int, output[item])
@@ -92,4 +95,7 @@ def reorder(base, coefficients, counts, rho=0.8):
         "eligible_items": int(eligible.sum()), "reordered_items": int(moved_items.sum()),
         "c2_before": c2_before, "c2_after": c2_after, "sweeps": sweep,
         "accepted_swaps": moves, "converged": changed == 0,
+        "max_sweeps": max_sweeps, "pad_loads": "include" if include_pad else "exclude",
+        "catalog_weight": int(weights.sum()), "excluded_pad_weight": 0 if include_pad else pad_weight,
+        "objective_weight": int(weights.sum()) - (0 if include_pad else pad_weight),
     }

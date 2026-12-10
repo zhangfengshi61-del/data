@@ -18,6 +18,7 @@ freerec.declare(version="1.0.1")
 
 cfg = freerec.parser.Parser()
 cfg.add_argument("--maxlen", type=int, default=20, help="maximum item sequence length")
+cfg.add_argument("--eval-batch-size", type=int, default=16)
 cfg.add_argument("--embedding-dim", type=int, default=128, help="T5 d_model")
 cfg.add_argument("--attention-size", type=int, default=64, help="T5 d_kv")
 cfg.add_argument("--intermediate-size", type=int, default=64 * 4, help="T5 d_ff")
@@ -309,8 +310,8 @@ def main():
 
     model = TIGERT5(dataset)
     trainpipe = model.sure_trainpipe(cfg.maxlen, cfg.batch_size)
-    validpipe = model.sure_validpipe(cfg.maxlen, ranking=cfg.ranking, batch_size=16)
-    testpipe = model.sure_testpipe(cfg.maxlen, ranking=cfg.ranking, batch_size=16)
+    validpipe = model.sure_validpipe(cfg.maxlen, ranking=cfg.ranking, batch_size=cfg.eval_batch_size)
+    testpipe = model.sure_testpipe(cfg.maxlen, ranking=cfg.ranking, batch_size=cfg.eval_batch_size)
 
     coach = CoachForTIGER(
         dataset=dataset,

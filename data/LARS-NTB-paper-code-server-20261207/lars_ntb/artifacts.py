@@ -22,8 +22,11 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def profiles():
-    return read_json(ROOT / "configs/protocols.json")
+def profiles(protocol="v41"):
+    names = {"v41": "protocols.json", "archive": "protocols.archive.json"}
+    if protocol not in names:
+        raise ValueError(f"Unknown protocol: {protocol}")
+    return read_json(ROOT / "configs" / names[protocol])
 
 
 def export_codes(directory, name, codes, pad, dataset):

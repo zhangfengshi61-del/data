@@ -17,13 +17,19 @@ from .ordering import reorder, target_counts
 
 def argument_parser():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=profiles(), help="Use an audited paper configuration")
+    parser.add_argument("--protocol", choices=("v41", "archive"), default="v41")
+    parser.add_argument("--profile", choices=profiles(), help="Dataset/backbone defaults; explicit CLI flags override")
     parser.add_argument("--embeddings", type=Path, required=True, help="Numeric .npy matrix in zero-based item-ID order")
     parser.add_argument("--train", type=Path, required=True, help="Chronological training-only TSV grouped by user")
     parser.add_argument("--output", type=Path, required=True, help="New output directory")
     parser.add_argument("--dictionary", type=Path, help="Optional frozen, L2-normalized K-by-d dictionary (.npy)")
     parser.add_argument("--dictionary-size", type=int)
-    parser.add_argument("--seed", type=int)
+    parser.add_argument("--seed", type=int, help="Encoding seed")
+    parser.add_argument("--kmeans-iterations", type=int, default=20)
+    parser.add_argument("--solver-max-iter", type=int, default=2048)
+    parser.add_argument("--kkt-tolerance", type=float, default=1e-5)
+    parser.add_argument("--ntb-passes", type=int, default=30)
+    parser.add_argument("--pad-loads", choices=("exclude", "include"), default="exclude")
     parser.add_argument("--penalty", type=float, default=0.05, help="Lasso lambda")
     parser.add_argument("--epsilon", type=float, help="Active coefficient threshold")
     parser.add_argument("--rho", type=float, default=0.8, help="NTB near-tie threshold")
@@ -33,19 +39,18 @@ def argument_parser():
 
 
 def encode(options):
-    spec = profiles().get(options.profile, {})
+    spec = profiles(options.protocol).get(options.profile, {})
     size = options.dictionary_size if options.dictionary_size is not None else spec.get("dictionary_size")
     if size is None:
         raise ValueError("Specify a profile or --dictionary-size")
-    if options.profile and (size != spec["dictionary_size"]):
-        raise ValueError("The profile fixes the dictionary size. For other K values, omit --profile.")
     config = JointConfig(
         words=size, penalty=options.penalty,
         support_tolerance=options.epsilon if options.epsilon is not None else spec.get("epsilon", 1e-8),
-        seed=options.seed if options.seed is not None else spec.get("seed", 2025),
-        solver_jobs=options.solver_jobs,
+        seed=options.seed if options.seed is not None else spec.get("seed", 0),
+        solver_jobs=options.solver_jobs, kmeans_iterations=options.kmeans_iterations,
+        solver_max_iter=options.solver_max_iter, kkt_tolerance=options.kkt_tolerance,
     )
-    if (not all(math.isfinite(x) for x in (config.penalty, config.support_tolerance, options.rho))
+    if (not all(math.isfinite(x) for x in (config.penalty, config.support_tolerance, config.kkt_tolerance, options.rho))
             or not 0 < options.rho <= 1 or options.torch_threads < 1):
         raise ValueError("Use finite thresholds, rho in (0, 1], and positive CPU thread counts")
     output = options.output.resolve()
@@ -70,7 +75,8 @@ def encode(options):
     coefficients, diagnostics = encode_all(embeddings, atoms, config,
                                            lambda done, total: print(f"Lasso-LARS {done}/{total}", flush=True))
     original = coefficients_to_sid(coefficients, 3, config.support_tolerance)
-    reordered, ordering = reorder(original.numpy(), coefficients.numpy(), counts, options.rho)
+    reordered, ordering = reorder(original.numpy(), coefficients.numpy(), counts, options.rho,
+                                  max_sweeps=options.ntb_passes, include_pad=options.pad_loads == "include")
     if any(sha256(path) != inputs[name] for name, path in paths.items()):
         raise RuntimeError("An input file changed during encoding")
 
@@ -87,7 +93,10 @@ def encode(options):
         export_capacity(stage, size, max(before["max_collision_group"], after["max_collision_group"]))
         write_json(stage / "MANIFEST.json", {
             "dataset": dataset, "profile": options.profile, "items": len(embeddings),
-            "config": {**asdict(config), "rho": options.rho, "torch_threads": options.torch_threads},
+            "protocol": options.protocol, "profile_defaults": spec,
+            "config": {**asdict(config), "rho": options.rho, "torch_threads": options.torch_threads,
+                       "ntb_passes": options.ntb_passes, "pad_loads": options.pad_loads,
+                       "dictionary_source": "frozen_file" if options.dictionary else "spherical_kmeans"},
             "sha256_inputs": inputs, "training_targets": int(counts.sum()),
             "solver": diagnostics, "ordering": ordering,
             "sha256_outputs": {path.relative_to(stage).as_posix(): sha256(path)
