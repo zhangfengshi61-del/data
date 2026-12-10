@@ -22,11 +22,11 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def profiles(protocol="v41"):
-    names = {"v41": "protocols.json", "archive": "protocols.archive.json"}
-    if protocol not in names:
-        raise ValueError(f"Unknown protocol: {protocol}")
-    return read_json(ROOT / "configs" / names[protocol])
+def profiles():
+    """Resolve one set of common defaults and dataset/backbone overrides."""
+    config = read_json(ROOT / "configs/protocols.json")
+    return {name: {**config["defaults"], **spec}
+            for name, spec in config["profiles"].items()}
 
 
 def export_codes(directory, name, codes, pad, dataset):

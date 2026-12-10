@@ -1,74 +1,45 @@
 {
-  "beauty-tiger": {
-    "dataset": "Amazon2014Beauty_550_LOU",
-    "items": 12101,
-    "backbone": "tiger",
+  "defaults": {
     "dictionary_size": 768,
     "epsilon": 1e-8,
     "seed": 0,
     "beam": 30,
     "eval_batch_size": 96,
-    "lars_lr": 0.0005,
-    "ntb_lr": 0.0005
+    "lr": 0.0005
   },
-  "toys-tiger": {
-    "dataset": "Amazon2014Toys_550_LOU",
-    "items": 11924,
-    "backbone": "tiger",
-    "dictionary_size": 768,
-    "epsilon": 1e-8,
-    "seed": 0,
-    "beam": 30,
-    "eval_batch_size": 96,
-    "lars_lr": 0.0005,
-    "ntb_lr": 0.0005
-  },
-  "microlens-tiger": {
-    "dataset": "MicroLens50K_550_LOU",
-    "items": 14079,
-    "backbone": "tiger_constrained",
-    "dictionary_size": 768,
-    "epsilon": 1e-8,
-    "seed": 0,
-    "beam": 30,
-    "eval_batch_size": 96,
-    "lars_lr": 0.0005,
-    "ntb_lr": 0.0005
-  },
-  "beauty-rpg": {
-    "dataset": "Amazon2014Beauty_550_LOU",
-    "items": 12101,
-    "backbone": "rpg",
-    "dictionary_size": 768,
-    "epsilon": 1e-8,
-    "seed": 0,
-    "beam": 30,
-    "eval_batch_size": 96,
-    "lars_lr": 0.0005,
-    "ntb_lr": 0.0005
-  },
-  "toys-rpg": {
-    "dataset": "Amazon2014Toys_550_LOU",
-    "items": 11924,
-    "backbone": "rpg",
-    "dictionary_size": 768,
-    "epsilon": 1e-8,
-    "seed": 0,
-    "beam": 30,
-    "eval_batch_size": 96,
-    "lars_lr": 0.00025,
-    "ntb_lr": 0.00025
-  },
-  "microlens-rpg": {
-    "dataset": "MicroLens50K_550_LOU",
-    "items": 14079,
-    "backbone": "rpg",
-    "dictionary_size": 768,
-    "epsilon": 1e-8,
-    "seed": 0,
-    "beam": 20,
-    "eval_batch_size": 96,
-    "lars_lr": 0.00025,
-    "ntb_lr": 0.00025
+  "profiles": {
+    "beauty-tiger": {
+      "dataset": "Amazon2014Beauty_550_LOU",
+      "items": 12101,
+      "backbone": "tiger"
+    },
+    "toys-tiger": {
+      "dataset": "Amazon2014Toys_550_LOU",
+      "items": 11924,
+      "backbone": "tiger"
+    },
+    "microlens-tiger": {
+      "dataset": "MicroLens50K_550_LOU",
+      "items": 14079,
+      "backbone": "tiger_constrained"
+    },
+    "beauty-rpg": {
+      "dataset": "Amazon2014Beauty_550_LOU",
+      "items": 12101,
+      "backbone": "rpg"
+    },
+    "toys-rpg": {
+      "dataset": "Amazon2014Toys_550_LOU",
+      "items": 11924,
+      "backbone": "rpg",
+      "lr": 0.00025
+    },
+    "microlens-rpg": {
+      "dataset": "MicroLens50K_550_LOU",
+      "items": 14079,
+      "backbone": "rpg",
+      "lr": 0.00025,
+      "beam": 20
+    }
   }
 }

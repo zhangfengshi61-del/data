@@ -47,16 +47,17 @@ class EncoderTests(unittest.TestCase):
         self.assertEqual(audit["reordered_items"], 1)
         self.assertEqual((audit["c2_before"], audit["c2_after"]), (36, 26))
 
-    def test_manuscript_and_archive_profiles_are_distinct(self):
-        paper, archive = profiles("v41"), profiles("archive")
-        self.assertEqual(set(paper), set(archive))
-        self.assertTrue(all(p["dictionary_size"] == 768 and p["epsilon"] == 1e-8 for p in paper.values()))
-        self.assertEqual(paper["microlens-tiger"]["beam"], 30)
-        self.assertEqual(archive["microlens-tiger"]["beam"], 20)
-        self.assertEqual(archive["beauty-tiger"]["epsilon"], .03)
-        for name in ("toys-rpg", "microlens-rpg"):
-            self.assertEqual(paper[name]["lars_lr"], paper[name]["ntb_lr"])
-            self.assertNotEqual(archive[name]["lars_lr"], archive[name]["ntb_lr"])
+    def test_shared_defaults_and_dataset_overrides(self):
+        config = profiles()
+        self.assertEqual(len(config), 6)
+        self.assertTrue(all(p["dictionary_size"] == 768 and p["epsilon"] == 1e-8
+                            for p in config.values()))
+        self.assertTrue(all(p["beam"] == 30 for name, p in config.items()
+                            if name.endswith("-tiger")))
+        self.assertEqual(config["beauty-rpg"]["lr"], 5e-4)
+        self.assertEqual(config["toys-rpg"]["lr"], 2.5e-4)
+        self.assertEqual(config["microlens-rpg"]["lr"], 2.5e-4)
+        self.assertEqual(config["microlens-rpg"]["beam"], 20)
 
     def test_pad_bucket_is_fixed_and_accounted_for(self):
         coefficients = np.array([[1., .9, .8], [1., .9, .2], [1., .9, 0.], [1., 0., 0.]])

@@ -11,7 +11,7 @@ from lars_ntb.artifacts import ROOT, profiles, read_json, sha256, write_json
 
 
 def run_spec(options):
-    spec = profiles(options.protocol)[options.profile]
+    spec = profiles()[options.profile]
     method = options.method
     root = options.data_root.resolve()
     encoding = options.encoding.resolve()
@@ -20,8 +20,6 @@ def run_spec(options):
     if (manifest["profile"] != options.profile or manifest["dataset"] != spec["dataset"]
             or manifest["items"] != spec["items"]):
         raise ValueError("Encoding artifacts must match the selected profile and catalog")
-    if manifest.get("protocol", "archive") != options.protocol:
-        raise ValueError("Encoding protocol differs from launch protocol; select the matching --protocol")
     for name, expected in manifest["sha256_outputs"].items():
         if sha256(encoding / name) != expected:
             raise ValueError(f"Encoded artifact changed: {name}")
@@ -40,7 +38,7 @@ def run_spec(options):
         raise ValueError("Graph options apply only to RPG")
     seed = options.seed if options.seed is not None else manifest["config"]["seed"]
     beam = options.beam if options.beam is not None else spec["beam"]
-    lr = options.lr if options.lr is not None else spec[f"{method}_lr"]
+    lr = options.lr if options.lr is not None else spec["lr"]
     eval_batch = options.eval_batch_size if options.eval_batch_size is not None else spec["eval_batch_size"]
     if seed < 0 or beam < 2 or eval_batch < 1 or not math.isfinite(lr) or lr <= 0:
         raise ValueError("Invalid seed, beam, evaluation batch size or learning rate")
@@ -79,7 +77,7 @@ def run_spec(options):
     except (OSError, subprocess.CalledProcessError):
         commit, dirty = None, None
     record = {
-        "command": command, "protocol": options.protocol, "profile": options.profile, "method": method,
+        "command": command, "profile": options.profile, "method": method,
         "profile_defaults": spec, "encoder_config": manifest["config"], "encoder_audit": manifest["ordering"],
         "training_seed": seed, "lr": lr, "beam": beam, "eval_batch_size": eval_batch, "backbone": backbone,
         "trainer_config_sha256": sha256(config), "trainer_config": str(config),
@@ -97,7 +95,6 @@ def command_for(options):
 
 def argument_parser():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--protocol", choices=("v41", "archive"), default="v41")
     parser.add_argument("--profile", required=True, choices=profiles())
     parser.add_argument("--method", required=True, choices=("lars", "ntb"))
     parser.add_argument("--data-root", required=True, type=Path)

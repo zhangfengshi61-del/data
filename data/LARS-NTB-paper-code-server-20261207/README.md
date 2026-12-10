@@ -1,49 +1,56 @@
 # LARS–NTB
 
-Research code accompanying **Shared Sparse Semantic IDs for Autoregressive and Parallel Generative Recommendation**. Encode shared sparse SIDs and train TIGER or adapted three-token RPG.
+Research code for **Shared Sparse Semantic IDs for Autoregressive and Parallel Generative Recommendation**. Build shared sparse semantic IDs with LARS, reorder them with NTB, and train TIGER or adapted three-token RPG.
 
-## Setup
+## Installation
 
-Python 3.11. Install requirements-encoder.txt and run python -m unittest discover -s tests -v. For downstream training install requirements-recommender.txt and a suitable PyTorch build. Provide precomputed, zero-based item-aligned content embeddings and contiguous chronological training TSV (USER, ITEM). FreeRec data must contain Processed/<dataset>/{train.txt,valid.txt,test.txt,item.txt,schema.pkl}. Beauty/Toys use Sentence-T5-XL title/category/brand; MicroLens50K uses titles.
-
-## Configurable profiles
-
-Explicit CLI options override profile defaults; other trainer settings come from the selected YAML and trainer defaults. Profiles do not constrain hyperparameter searches.
-
-- Default protocol v41: manuscript-aligned launch presets, not proof that historical reported scores were generated with these settings.
-- Protocol archive: original December 7 profiles preserved verbatim in configs/protocols.archive.json. Older manifests without a protocol field must use archive.
-
-| Profile | K | Epsilon | LR (both methods) | Search width |
-| --- | ---: | ---: | ---: | ---: |
-| beauty-tiger | 768 | 1e-8 | 5e-4 | 30 |
-| toys-tiger | 768 | 1e-8 | 5e-4 | 30 |
-| microlens-tiger | 768 | 1e-8 | 5e-4 | 30 |
-| beauty-rpg | 768 | 1e-8 | 5e-4 | 30 |
-| toys-rpg | 768 | 1e-8 | 2.5e-4 | 30 |
-| microlens-rpg | 768 | 1e-8 | 2.5e-4 | 20 |
-
-V41 defaults: lambda=0.05, rho=0.8, 20 K-means iterations, 30 NTB passes, 200 epochs, training/evaluation batch sizes 512/96. The manuscript does not fully specify search details: the V41 preset retains the historical TIGER search variant (ordinary for Beauty/Toys, constrained for MicroLens50K, also differing in precision) and RPG set-overlap weight 0.5 by default. Verify these against actual formal runs.
-
-## Encode and train
+Use Python 3.11 and a suitable PyTorch build.
 
 ```bash
-python -m lars_ntb --protocol v41 --profile beauty-tiger --embeddings data/beauty_embeddings.npy --train data/Processed/Amazon2014Beauty_550_LOU/train.txt --seed 0 --output outputs/beauty-v41
+pip install -r requirements-encoder.txt
+pip install -r requirements-recommender.txt
+python -m unittest discover -s tests -v
 ```
 
-Override --dictionary-size, --epsilon, --penalty, --rho, --ntb-passes, --kmeans-iterations, --solver-max-iter and --kkt-tolerance. Use --dictionary to reuse a unit-normalized K-by-d dictionary. For custom catalogs omit --profile and specify dictionary size.
+## Data
 
-LARS uses normalized embeddings, spherical K-means and fixed-dictionary Lasso-LARS; retain up to three coefficients by magnitude, with ties by atom ID. NTB fixes root/support and accepts only strict reductions in squared branch loads using full training next-item counts plus one. The default --pad-loads exclude matches the archived C2 convention: second-position PAD buckets are excluded. --pad-loads include adds those fixed buckets without changing legal swap decisions. Report C2 and relative reductions using the same convention. MANIFEST.json records resolved encoder settings, input/output hashes and PAD accounting.
+Supply precomputed item-aligned content embeddings and preprocessed FreeRec data under `data/Processed/<dataset>/`, including `train.txt`, `valid.txt`, `test.txt`, `item.txt` and `schema.pkl`. Embedding row indices must match zero-based item IDs. Training TSV records must be chronological and contiguous by user (USER, ITEM columns). Beauty/Toys use Sentence-T5-XL title/category/brand features; MicroLens50K uses titles.
+
+## Quick start
+
+Build both LARS and LARS–NTB semantic IDs:
+
+```bash
+python -m lars_ntb --profile beauty-tiger \
+  --embeddings data/beauty_embeddings.npy \
+  --train data/Processed/Amazon2014Beauty_550_LOU/train.txt \
+  --output outputs/beauty-sids
+```
+
+Train both methods with seeds 0–4, reusing the same dictionary and encoding:
 
 ```bash
 for seed in 0 1 2 3 4; do
   for method in lars ntb; do
-    python train_recommender.py --protocol v41 --profile beauty-tiger --method "$method" --data-root data --encoding outputs/beauty-v41 --seed "$seed" --output "outputs/beauty-v41-$method-s$seed" --device 0
+    python train_recommender.py --profile beauty-tiger \
+      --method "$method" --data-root data --encoding outputs/beauty-sids \
+      --seed "$seed" --output "outputs/beauty-$method-s$seed"
   done
 done
 ```
 
-This example keeps the encoding fixed across training seeds; build each encoding separately if the formal experiment varies encoder seeds. Use matched settings and validation-based hyperparameter selection.
+Available profiles: `beauty-tiger`, `toys-tiger`, `microlens-tiger`, `beauty-rpg`, `toys-rpg`, `microlens-rpg`. For each profile use the corresponding dataset and encoding. If varying the encoder seed, construct the corresponding SIDs separately.
 
-Training options: --lr, --beam, --seed, --epochs, --batch-size, --eval-batch-size, --tiger-search ordinary|constrained and --config (custom backbone YAML). RPG additionally supports --graph-overlap-weight (0 for position-only graph; 0.5 for extra shared PAD-excluded overlap), --graph-k, --graph-steps, --valid-variant. Historical checkpoint selection uses enum and main graph evaluation uses test.seeded_graph. Seeded graph starts from high-scoring roots represented by training-frequency maxima. Seeded small perturbations break ties. RPG outputs all four evaluation variants separately in rpg_result.json with evaluation denominators, hit counts, NDCG sums, collision metadata and checkpoint hash. With one target per user HR equals Recall.
+## Configuration
 
-Use --dry-run to inspect the launch record. Runs save launch.json (command, encoder configuration, split/dictionary/SID hashes, training seed, LR, width, YAML hash, Git revision/dirty flag if available) and an exact trainer_config.yaml snapshot. TIGER metrics remain in FreeRec outputs; raw TIGER predictions are not exported by this launcher. Original GPU logs, processed data and all external baseline implementations are not included. See PROVENANCE.md for archival verification scope.
+Common defaults and dataset/backbone overrides are in [configs/protocols.json](configs/protocols.json). Model settings are in [configs/tiger.yaml](configs/tiger.yaml) and [configs/rpg.yaml](configs/rpg.yaml). The shared dictionary defaults to 768 atoms; activity epsilon is 1e-8, lambda is 0.05, rho is 0.8, and TIGER beam width is 30. LARS and NTB share the same default learning rate within each profile.
+
+Use command-line arguments to override defaults without editing source. Examples: encoder `--dictionary-size 512 --epsilon 1e-8 --penalty 0.05 --rho 0.8`; trainer `--lr 0.00025 --beam 30 --seed 2`. Run either entry point with `--help` for all options. A frozen dictionary can be reused via `--dictionary`; a custom trainer YAML can be supplied via `--config`.
+
+NTB fixes the root and support. The default C2 accounting excludes second-position PAD; use `--pad-loads include` to include these fixed buckets. TIGER defaults to ordinary search on Beauty/Toys and the constrained implementation on MicroLens50K (also differing in precision); use `--tiger-search` to select the implementation. RPG defaults to a shared set-overlap weight of 0.5; use `--graph-overlap-weight 0` for a position-only graph. RPG selects checkpoints by enum validation and exports each evaluation variant separately, including seeded_graph. Seeded perturbations break score ties.
+
+## Outputs and reproducibility
+
+Encoding exports both SID tables, the dictionary and MANIFEST.json. Use `--dry-run` on the training launcher to inspect the resolved configuration. Runs save launch.json, the trainer configuration snapshot and hashes of inputs; RPG additionally saves rpg_result.json with metrics, evaluation denominators, hit counts, NDCG sums and checkpoint hash. TIGER metrics are reported by FreeRec.
+
+The defaults reflect the manuscript's stated numerical settings; they do not certify previously reported scores. Historical code and configuration are available in Git history; see [PROVENANCE.md](PROVENANCE.md). The original GPU logs, processed data and all external baseline implementations are not included.

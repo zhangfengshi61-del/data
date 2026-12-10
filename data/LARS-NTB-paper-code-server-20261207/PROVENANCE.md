@@ -40,6 +40,8 @@ The Beauty TIGER CLI also rebuilt the dictionary and sparse coefficients from th
 
 Both TIGER variants passed CPU forward and backward checks and a full-catalog item-ID round trip after collision resolution. The short-SID RPG passed a CPU forward and backward check using the Beauty RPG IDs. The archived 200-epoch GPU results remain the source for the paper's recommendation metrics.
 
-## Configuration refactor
+## Version history
 
-The source correspondence, replay checks and digests above describe the original release at commit 3a551149f00c49b9a3be1b6186cd9745b9b2a8c9, not new runs. Original profiles remain unchanged in configs/protocols.archive.json (select --protocol archive). Default v41 presets reflect numerical manuscript settings; no historical scores were altered or relabeled. Actual run configs, seed logs and checkpoints must be checked before claiming reproduction. Historical graph-overlap and dataset-specific TIGER search/precision variants are retained unless explicitly overridden; the manuscript did not fully specify them. This refactor adds configurable hyperparameters, independent training seeds, PAD accounting, graph controls and run provenance; it does not regenerate checkpoints or paper tables.
+The source correspondence, replay checks and digests above refer to the [original December 7 release](https://github.com/zhangfengshi61-del/data/tree/3a551149f00c49b9a3be1b6186cd9745b9b2a8c9/data/LARS-NTB-paper-code-server-20261207), not new runs. Its original configuration remains available [at that commit](https://github.com/zhangfengshi61-del/data/blob/3a551149f00c49b9a3be1b6186cd9745b9b2a8c9/data/LARS-NTB-paper-code-server-20261207/configs/protocols.json).
+
+The current release uses one set of configurable defaults aligned with the manuscript's stated numerical settings. No historical scores were changed or relabeled. Actual resolved run configurations, seed logs and checkpoints must be checked before asserting reproduction. The default PAD accounting, RPG graph-overlap rule and TIGER search variants preserve the original implementation unless explicitly overridden.

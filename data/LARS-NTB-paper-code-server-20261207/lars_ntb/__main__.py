@@ -17,7 +17,6 @@ from .ordering import reorder, target_counts
 
 def argument_parser():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--protocol", choices=("v41", "archive"), default="v41")
     parser.add_argument("--profile", choices=profiles(), help="Dataset/backbone defaults; explicit CLI flags override")
     parser.add_argument("--embeddings", type=Path, required=True, help="Numeric .npy matrix in zero-based item-ID order")
     parser.add_argument("--train", type=Path, required=True, help="Chronological training-only TSV grouped by user")
@@ -39,7 +38,7 @@ def argument_parser():
 
 
 def encode(options):
-    spec = profiles(options.protocol).get(options.profile, {})
+    spec = profiles().get(options.profile, {})
     size = options.dictionary_size if options.dictionary_size is not None else spec.get("dictionary_size")
     if size is None:
         raise ValueError("Specify a profile or --dictionary-size")
@@ -93,7 +92,7 @@ def encode(options):
         export_capacity(stage, size, max(before["max_collision_group"], after["max_collision_group"]))
         write_json(stage / "MANIFEST.json", {
             "dataset": dataset, "profile": options.profile, "items": len(embeddings),
-            "protocol": options.protocol, "profile_defaults": spec,
+            "profile_defaults": spec,
             "config": {**asdict(config), "rho": options.rho, "torch_threads": options.torch_threads,
                        "ntb_passes": options.ntb_passes, "pad_loads": options.pad_loads,
                        "dictionary_source": "frozen_file" if options.dictionary else "spherical_kmeans"},
